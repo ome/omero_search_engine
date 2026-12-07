@@ -2,13 +2,18 @@ import requests
 import json
 
 """
-The example illustrates how to log in using an OMERO session id"""
+The example illustrates how to log in using an OMERO session id
+If a datasource isn't provided, the default searchengine datasource property will be used."""
 
 jwt_token = "<token>"
 auth_url = "http://127.0.0.1:5577/auth/login"
 check_toke = "http://127.0.0.1:5577/auth/verify_token/"
 data = {"session_id": "user_session_id", "data_source": "omero"}
-
+'''
+This can be used instead
+data = {"session_id": "user_session_id"}
+In such case, the default searchengine datasource property will be used
+'''
 
 response = requests.post(auth_url, json=data)
 # extract the token from the response

@@ -1,15 +1,28 @@
-To log in and obtain a JWT, you can provide login data as a JSON string. For example:
+To log in and obtain a JWT, you can provide your login data as a JSON string. If a data source isn't provided, the default data source searchengine property will be used instead. Here's an example of the login JSON:
 {
   "username": "user-name",
   "password": "omero",
   "data_source": "datasource"
 }
 
+The default data source will be utilized in this query:
+
+```json
+{
+  "username": "user-name",
+  "password": "omero"
+}
+```
+
 Alternatively, you can log in using a session ID with the following JSON format:
 {
   "session_id": "user_session_id",
   "data_source": "datasource"
 }
+The searchengine will use the default datasource will be used in this query:
+  {
+    "session_id": "user_session_id"
+  }
 ---
 tags:
  - login
