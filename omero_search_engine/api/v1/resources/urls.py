@@ -293,11 +293,14 @@ def get_values_using_value(resource_table):
     )
 
 
-@resources.route("/query/<search_term>", methods=["GET"])
+@resources.route("/query", methods=["GET"])
 def query(search_term):
     """
     file: swagger_docs/query.yml
     """
+    search_term = request.args.get("search_term")
+    if not search_term:
+        return jsonify(build_error_message("No search_term is provided "))
     resource = request.args.get("resource")
     data_source = request.args.get("data_source")
     if not resource:

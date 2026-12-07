@@ -10,7 +10,7 @@ security:
 parameters:
   - name: search_term
     description: search term
-    in: path
+    in: query
     type: string
     required: true
   - name: resource
