@@ -294,7 +294,7 @@ def get_values_using_value(resource_table):
 
 
 @resources.route("/query", methods=["GET"])
-def query(search_term):
+def query():
     """
     file: swagger_docs/query.yml
     """

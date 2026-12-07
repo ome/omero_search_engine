@@ -19,7 +19,7 @@ Alternatively, you can log in using a session ID with the following JSON format:
   "session_id": "user_session_id",
   "data_source": "datasource"
 }
-The searchengine will use the default datasource will be used in this query:
+The searchengine will use the default datasource in this query:
   {
     "session_id": "user_session_id"
   }
