@@ -941,5 +941,5 @@ def search_using_resource_id():
     data_source = request.args.get("data_source")
     if not resource:
         resource = "all"
-    results = search_using_main_attribute("id", id, resource, "equals, ",data_source)
+    results = search_using_main_attribute("id", id, resource, "equals, ", data_source)
     return results
