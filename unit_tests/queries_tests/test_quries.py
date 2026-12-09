@@ -28,7 +28,7 @@ from omero_search_engine.api.v1.resources.utils import (
     elasticsearch_query_builder,
     search_resource_annotation,
     get_data_sources,
-    search_using_id,
+    search_using_main_attribute,
 )
 from omero_search_engine.api.v1.resources.resource_analyser import (
     search_keys_for_resource,
@@ -314,7 +314,9 @@ class BasicTestCase(unittest.TestCase):
         # {"name":"matlab-project", "resource":"project"}
         for res_id in id_test_data:
             expected_results = id_test_data[res_id]
-            results = search_using_id(res_id, "all", "omero_train")
+            results = search_using_main_attribute(
+                "id", res_id, "all", "equals", "omero_train"
+            )
             self.assertTrue(expected_results["resource"] in results.keys())
             self.assertEqual(
                 results[expected_results["resource"]]["results"][0]["name"],

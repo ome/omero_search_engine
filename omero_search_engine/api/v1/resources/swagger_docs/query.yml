@@ -18,6 +18,11 @@ parameters:
     type: string
     enum: ['all', 'image','dataset','project', 'dataset', 'screen', 'well']
     required: false
+  - name: operator
+    description: operator, default equals
+    in: query
+    type: string
+    enum: [ 'equals', 'contains' ]
   - name: data_source
     in: query
     type: string

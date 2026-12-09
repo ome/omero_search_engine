@@ -528,7 +528,11 @@ def query_cashed_bucket_value(value, es_index="key_value_buckets_information"):
 
 
 def search_keys_values_for_resource(
-    table_, search_term, data_source, es_index="key_value_buckets_information"
+    table_,
+    search_term,
+    data_source,
+    operator="contains",
+    es_index="key_value_buckets_information",
 ):
     if not data_source:
         data_source = get_default_data_source()
@@ -541,16 +545,32 @@ def search_keys_values_for_resource(
             continue
 
         # res = es.count(index=e_index, body=query)
-        query = resource_key_value_buckets_template.substitute(
-            search_term=search_term,
-            resource=resource,
-            data_source=json.dumps(data_source),
-        )
-        size_query = resource_key_keys_value_buckets_size_template.substitute(
-            search_term=search_term,
-            resource=resource,
-            data_source=json.dumps(data_source),
-        )
+        if operator == "contains":
+            query = resource_key_value_buckets_contains_template.substitute(
+                search_term=search_term,
+                resource=resource,
+                data_source=json.dumps(data_source),
+            )
+            size_query = (
+                resource_key_keys_value_buckets_size_conatains_template.substitute(
+                    search_term=search_term,
+                    resource=resource,
+                    data_source=json.dumps(data_source),
+                )
+            )
+        elif operator == "equals":
+            query = resource_key_value_buckets_equals_template.substitute(
+                search_term=search_term,
+                resource=resource,
+                data_source=json.dumps(data_source),
+            )
+            size_query = (
+                resource_key_keys_value_buckets_size_equals_template.substitute(
+                    search_term=search_term,
+                    resource=resource,
+                    data_source=json.dumps(data_source),
+                )
+            )
         # Get the total number of the results.
         res = search_index_for_value(es_index, size_query, True)
         size = res["count"]
@@ -715,7 +735,7 @@ resource_key_values_buckets_size_template = Template(
 )
 
 
-resource_key_keys_value_buckets_size_template = Template(
+resource_key_keys_value_buckets_size_conatains_template = Template(
     """
 {"query": {"bool": {"must": [{"bool": {
 "should": [
@@ -725,6 +745,18 @@ resource_key_keys_value_buckets_size_template = Template(
 {"bool": {"must":{"match":{"resource.keyresource":"$resource" } } } }]}}}
 """
 )
+
+resource_key_keys_value_buckets_size_equals_template = Template(
+    """
+{"query": {"bool": {"must": [{"bool": {
+"should": [
+{"bool": {"must":{"match":{"Attribute.keynamenormalize":"$search_term" } } } },
+{"bool": {"must":{"match":{"Value.keyvaluenormalize":"$search_term" } } } }]}},
+{"bool": {"must":{"terms":{"data_source.keyvalue":$data_source } } } },
+{"bool": {"must":{"match":{"resource.keyresource":"$resource" } } } }]}}}
+"""
+)
+
 resource_key_keys_buckets_size_template = Template(
     """
 {"query":{"bool":{"must":[{"bool":{
@@ -743,10 +775,21 @@ resource_key_values_buckets_template = Template(  # noqa
 )
 
 
-resource_key_value_buckets_template = Template(  # noqa
+resource_key_value_buckets_contains_template = Template(  # noqa
     """{"query": {"bool": {"must": [{"bool": {"should": [
         { "bool": { "must": { "wildcard": { "Attribute.keynamenormalize": "*$search_term*" }}}},
         { "bool": { "must": { "wildcard": { "Value.keyvaluenormalize": "*$search_term*" }}}}]}},
+        { "bool": { "must": { "match": { "resource.keyresource": "$resource" } } } },
+        { "bool": { "must": { "terms": { "data_source.keyvalue": $data_source } } } } ]}},
+  "size": 9999,"sort": [
+    { "_script": { "script": "doc['Attribute.keynamenormalize'].value.length()", "type": "number", "order": "asc" } },
+    { "items_in_the_bucket": "desc" },{ "id": "asc" }]}"""  # noqa
+)
+
+resource_key_value_buckets_equals_template = Template(  # noqa
+    """{"query": {"bool": {"must": [{"bool": {"should": [
+        { "bool": { "must": { "match": { "Attribute.keynamenormalize": "$search_term" }}}},
+        { "bool": { "must": { "match": { "Value.keyvaluenormalize": "$search_term" }}}}]}},
         { "bool": { "must": { "match": { "resource.keyresource": "$resource" } } } },
         { "bool": { "must": { "terms": { "data_source.keyvalue": $data_source } } } } ]}},
   "size": 9999,"sort": [

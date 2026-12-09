@@ -29,6 +29,7 @@ from omero_search_engine import search_omero_app
 from string import Template
 from app_data.data_attrs import annotation_resource_link
 from flask import Response, g
+from ast import literal_eval
 
 from omero_search_engine.api.auth.utils import (
     is_datasource_public,
@@ -1095,7 +1096,6 @@ def search_index_using_search_after(
     # set size = 0 to return the  total hits
     query["size"] = 0
     query["track_total_hits"] = True
-
     #
     res = es.search(index=e_index, body=query)
     # res = es.count(index=e_index, body=query)
@@ -1302,8 +1302,6 @@ def search_resource_annotation(
             return query_string
 
         # search_omero_app.logger.info("Query %s" % query_string)
-
-        from ast import literal_eval
 
         try:
             query = literal_eval(query_string)
@@ -2117,7 +2115,7 @@ def is_authorized(data_source):
         return False
 
 
-def search_using_id(id, resource, data_source):
+def search_using_main_attribute(attribute, value, resource, operator, data_source):
     print(data_source)
     all_results = {}
     if not data_source:
@@ -2126,26 +2124,60 @@ def search_using_id(id, resource, data_source):
         for res in list(resource_elasticsearchindex.keys()):
             if res == "image1":
                 continue
-            results = get_resource("id", id, res, data_source)
-            if len(results) > 0:
+            results = get_resource(attribute, value, res, operator, data_source)
+            if results and len(results) > 0:
                 all_results[res] = results
     else:
-        results = get_resource("id", id, resource, data_source)
+        results = get_resource(attribute, value, resource, operator, data_source)
         if len(results) > 0:
             all_results[resource] = results
     return all_results
 
 
-def get_resource(attribute_name, id, resource, data_source):
-    query = query_single_main_attribute.substitute(attribute=attribute_name, value=id)
-    query = json.loads(query)
-    resource_list = search_resource_annotation(resource, query, data_source=data_source)
-    if resource_list.get("results"):
-        return resource_list.get("results")
+def get_resource(attribute_name, value, resource, operator, data_source):
+    if attribute_name == "id" or operator == "equals":
+        query = query_single_main_attribute.substitute(
+            attribute=attribute_name, value=value
+        )
+        query = json.loads(query)
+        resource_list = search_resource_annotation(
+            resource, query, data_source=data_source
+        )
+        if resource_list.get("results"):
+            return resource_list.get("results")
+        else:
+            return []
     else:
-        return []
+        query = name_raw_query.substitute(
+            attribute=attribute_name, value=value, datasource=data_source
+        )
+        res_index = resource_elasticsearchindex.get(resource)
+        query = literal_eval(query)
+
+        res = search_index_using_search_after(
+            res_index,
+            query,
+            None,
+            None,
+            None,
+            data_source=data_source,
+        )
+        return res
 
 
 query_single_main_attribute = Template(
     """{"query_details": {"and_filters": []},"main_attributes": {"and_main_attributes": [{"name": "$attribute", "value": "$value", "operator": "equals"}]}}"""  # noqa
+)
+
+match_raw_query = Template(
+    """
+{"query": {"bool": {"must" : [
+{"bool":{"must":{"match":{"$attribute":"$value"}}}},{"bool":{"must":{"terms":{"data_source.keyvalue": ["$datasource"] }}}}]}}} """  # noqa
+)
+
+# "must":{"wildcard":{"Attribute.keyvalue":"*$key*"}}}},{
+name_raw_query = Template(
+    """
+{"query": {"bool": {"must" : [
+{"bool":{"must":{"wildcard":{"$attribute.keyvalue":"*$value*"}}}},{"bool":{"must":{"terms":{"data_source.keyvalue": ["$datasource"] }}}}]}} """  # noqa
 )

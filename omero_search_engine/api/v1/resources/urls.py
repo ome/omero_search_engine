@@ -31,7 +31,7 @@ from omero_search_engine.api.v1.resources.utils import (
     search_resource_annotation_return_containers_only,
     get_working_data_source,
     is_authorized,
-    search_using_id,
+    search_using_main_attribute,
 )
 from omero_search_engine.api.v1.resources.resource_analyser import (
     search_value_for_resource,
@@ -303,15 +303,25 @@ def query():
         return jsonify(build_error_message("No search_term is provided "))
     resource = request.args.get("resource")
     data_source = request.args.get("data_source")
+    operator = request.args.get("operator")
+    if not operator:
+        operator = "contains"
     if not resource:
         resource = "all"
     if search_term.isdigit():
-        results = search_using_id(search_term, resource, data_source)
-        return jsonify(results)
-    else:
-        return jsonify(
-            search_keys_values_for_resource(resource, search_term, data_source)
+        results = search_using_main_attribute(
+            "id", search_term, resource, operator, data_source
         )
+        return jsonify(results)
+
+    else:
+        name_results = search_using_main_attribute(
+            "name", search_term, resource, operator, data_source
+        )
+        kmpair_results = search_keys_values_for_resource(
+            resource, search_term, data_source, operator
+        )
+        return jsonify({"name": name_results, "kay_value_pairs": kmpair_results})
 
 
 @resources.route("/<resource_table>/searchvaluesusingkey/", methods=["GET"])
@@ -931,5 +941,5 @@ def search_using_resource_id():
     data_source = request.args.get("data_source")
     if not resource:
         resource = "all"
-    results = search_using_id(id, resource, data_source)
+    results = search_using_main_attribute("id", id, resource, "equals, ",data_source)
     return results

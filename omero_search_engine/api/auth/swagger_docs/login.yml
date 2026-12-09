@@ -7,12 +7,10 @@ To log in and obtain a JWT, you can provide your login data as a JSON string. If
 
 The default data source will be utilized in this query:
 
-```json
 {
   "username": "user-name",
   "password": "omero"
 }
-```
 
 Alternatively, you can log in using a session ID with the following JSON format:
 {
