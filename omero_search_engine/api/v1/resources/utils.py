@@ -28,7 +28,13 @@ import time
 from omero_search_engine import search_omero_app
 from string import Template
 from app_data.data_attrs import annotation_resource_link
-from flask import Response
+from flask import Response, g
+from ast import literal_eval
+
+from omero_search_engine.api.auth.utils import (
+    is_datasource_public,
+    get_jwt_from_request,
+)
 
 contain_list = ["contains", "not_contains"]
 main_dir = os.path.abspath(os.path.dirname(__file__))
@@ -64,6 +70,7 @@ def get_resource_annotation_table(resource_table):
 resource_elasticsearchindex = {
     "project": "project_keyvalue_pair_metadata",
     "screen": "screen_keyvalue_pair_metadata",
+    "dataset": "dataset_keyvalue_pair_metadata",
     "plate": "plate_keyvalue_pair_metadata",
     "well": "well_keyvalue_pair_metadata",
     "image": "image_keyvalue_pair_metadata",
@@ -216,6 +223,7 @@ def elasticsearch_query_builder(
     nested_must_part = []
     nested_must_not_part = []
     all_should_part_list = []
+    # ********** start of main attributes **********#
     if main_attributes and len(main_attributes) > 0:
         # should_part_list=[]
         # all_should_part_list.append(should_part_list)
@@ -332,6 +340,7 @@ def elasticsearch_query_builder(
 
             # if len(should_part_list)>0:
             #    minimum_should_match=len(should_part_list)
+            # ********** End of main attributes **********#
 
     if and_filter and len(and_filter) > 0:
         for filter in and_filter:
@@ -1033,6 +1042,15 @@ def search_index_using_search_after(
         #####
         for data_s in data_source:
             query2 = copy.deepcopy(query)
+            if not is_datasource_public(data_s):
+                post_filter_query = get_permission_query(data_s)
+                if len(post_filter_query) > 0:
+                    if not post_filter_query.get(
+                        "is_admin"
+                    ) and not post_filter_query.get("index_mode"):
+                        query2["post_filter"] = post_filter_query
+                else:
+                    return "non valid token"
             main_dd = main_attribute_query_in_template.substitute(
                 attribute="data_source",
                 value=json.dumps([data_s]),
@@ -1042,6 +1060,7 @@ def search_index_using_search_after(
                 query2["query"]["bool"]["must"].append(json.loads(main_dd))
             else:
                 query2["query"]["bool"]["must"] = [json.loads(main_dd)]
+            ######
             res = es.search(index=e_index, body=query2)
             if len(res["hits"]["hits"]) == 0:
                 search_omero_app.logger.info("No result found")
@@ -1051,15 +1070,45 @@ def search_index_using_search_after(
             for ek in keys_counts:
                 idrs.append(ek["key"])
                 res_res = get_studies_titles(ek["key"], ret_type, data_s)
+                if len(res_res) == 0:
+                    continue
                 res_res["image count"] = ek["doc_count"]
                 if data_source:
                     res_res["data_source"] = data_s
                 returned_results.append(res_res)
-
         return returned_results
     page_size = search_omero_app.config.get("PAGE_SIZE")
-    res = es.count(index=e_index, body=query)
-    size = res["count"]
+    # add_user_permssion_query(query)
+    # post_filter = {"term": {"group_id": "10"}
+    # post_filter_query = get_permission_query(data_source)
+    # query["post_filter"] = post_filter_query
+    if not is_datasource_public(data_source):
+        post_filter_query = get_permission_query(data_source)
+        if len(post_filter_query) > 0:
+            if not post_filter_query.get("is_admin") and not post_filter_query.get(
+                "index_mode"
+            ):
+                query["post_filter"] = post_filter_query
+        else:
+            return "Non valid token"
+    org_size = query.get("size")
+    org_track_total_hits = query.get("track_total_hits")
+    # set size = 0 to return the  total hits
+    query["size"] = 0
+    query["track_total_hits"] = True
+    #
+    res = es.search(index=e_index, body=query)
+    # res = es.count(index=e_index, body=query)
+    # size = res["count"]
+    size = res["hits"]["total"]["value"]
+    if org_size:
+        query["size"] = org_size
+    else:
+        del query["size"]
+    if org_track_total_hits:
+        query["track_total_hits"] = org_track_total_hits
+    else:
+        del query["track_total_hits"]
     search_omero_app.logger.info("Total: %s" % size)
     if random_results > 0:
         query["sort"] = [
@@ -1087,6 +1136,7 @@ def search_index_using_search_after(
     if not bookmark_ and pagination_dict:
         bookmark_ = get_bookmark(pagination_dict)
     if not bookmark_:
+        query["track_total_hits"] = True
         result = es.search(index=e_index, body=query)
         if len(result["hits"]["hits"]) == 0:
             search_omero_app.logger.info("No result is found")
@@ -1100,6 +1150,8 @@ def search_index_using_search_after(
         search_omero_app.logger.info(bookmark_)
         query["search_after"] = bookmark_
         res = es.search(index=e_index, body=query)
+
+        # ####################################res
         for el in res["hits"]["hits"]:
             returned_results.append(el["_source"])
         if len(res["hits"]["hits"]) == 0:
@@ -1154,7 +1206,6 @@ def search_resource_annotation_return_containers_only(
         res = determine_search_results_(
             query, data_s, return_columns, return_containers
         )
-
         if type(res) is dict and len(res) > 0:
             if len(res) == 1 and res.get("Error"):
                 logging.info(
@@ -1185,6 +1236,7 @@ def search_resource_annotation(
     return_containers=False,
     data_source=None,
     random_results=0,
+    public_search=False,
 ):
     """
     @table_: the resource table, e.g. image. project, etc.
@@ -1192,6 +1244,7 @@ def search_resource_annotation(
     @raw_elasticsearch_query: raw query sending directly to elasticsearch
     """
     # try:
+    raw_elasticsearch_query = None
     res_index = resource_elasticsearchindex.get(table_)
     if not res_index:
         return build_error_message(
@@ -1250,16 +1303,16 @@ def search_resource_annotation(
 
         # search_omero_app.logger.info("Query %s" % query_string)
 
-        from ast import literal_eval
-
         try:
             query = literal_eval(query_string)
-            raw_query_to_send_back = literal_eval(query_string)
+            # raw_query_to_send_back = literal_eval(query_string)
+            raw_query_to_send_back = {}
         except Exception as ex:
             raise Exception("Failed to load the query, error: %s" % str(ex))
     else:
         query = raw_elasticsearch_query
-        raw_query_to_send_back = copy.copy(raw_elasticsearch_query)
+        # raw_query_to_send_back = copy.copy(raw_elasticsearch_query)
+        raw_query_to_send_back = {}
     if return_containers:
         # code to return the containers only
         # It will call the projects container first then
@@ -1476,6 +1529,10 @@ def get_number_image_inside_container(resource, res_id, data_source):
     return searchengine_results
 
 
+def get_default_data_source():
+    return search_omero_app.config.get("DEFAULT_DATASOURCE")
+
+
 def get_working_data_source(requested_datasource):
     data_sources = get_data_sources()
     default_datasource = search_omero_app.config.get("DEFAULT_DATASOURCE")
@@ -1670,7 +1727,7 @@ def delete_data_source_contents(data_source):
         return found
 
     st = datetime.datetime.now()
-    resources_index = ["image", "project", "screen", "well", "plate"]
+    resources_index = ["image", "project", "dataset", "screen", "well", "plate"]
     query = delete_datasource_query.substitute(data_source=data_source)
     es = search_omero_app.config.get("es_connector")
     for res in resources_index:
@@ -1794,7 +1851,6 @@ def write_bff(results, file_name=None, return_contents=False, save_parquer=True)
             engine="fastparquet",
             index=False,
         )
-    print(len(lines))
     return columns_headers
 
 
@@ -1863,7 +1919,6 @@ def change_es_maximum_results_rows():
         es.indices.put_settings(
             index=index, body={"index": {"max_result_window": 30000}}
         )
-        print(f"Updated {index}")
 
 
 # /data/data_dump/idr/csv_bff
@@ -2020,3 +2075,109 @@ def write_json_from_folder(container_name, container_type, data_source=None):
         f_out.write("]")
     for file_ in files_list:
         os.remove(file_)
+
+
+def get_permission_query(datasource):
+    token = getattr(g, "token", None)
+    run_mode = getattr(g, "run_mode", None)
+    if run_mode and run_mode.get("index_mode"):
+        return run_mode
+    if type(datasource) is list:
+        if len(datasource) > 1:
+            print("Not supported")
+            return {}
+        else:
+            datasource = datasource[0]
+    if token:
+        token = token.get(datasource)
+    if not token or not token.get("is_valid"):
+
+        return {}
+    if token and token.get("is_admin") is True and not g.user_data:
+        return {"is_admin": True}
+    groups = list(token.get("user_groups").keys())
+    user_id = token.get("user_id")
+    clauses = []
+    if not g.user_data:
+        for gr in groups:
+            clauses.append({"term": {"group_id": gr}})
+    clauses.append({"term": {"owner_id": user_id}})
+    permission_query = {"bool": {"should": clauses}}
+    return permission_query
+
+
+def is_authorized(data_source):
+    token = get_jwt_from_request()
+    print(token)
+    if token and data_source in token:
+        return True
+    else:
+        return False
+
+
+def search_using_main_attribute(attribute, value, resource, operator, data_source):
+    print(data_source)
+    all_results = {}
+    if not data_source:
+        data_source = search_omero_app.config.get("DEFAULT_DATASOURCE")
+    if not resource or resource.lower() == "all":
+        for res in list(resource_elasticsearchindex.keys()):
+            if res == "image1":
+                continue
+            results = get_resource(attribute, value, res, operator, data_source)
+            if results and len(results) > 0:
+                all_results[res] = results
+    else:
+        results = get_resource(attribute, value, resource, operator, data_source)
+        if len(results) > 0:
+            all_results[resource] = results
+    return all_results
+
+
+def get_resource(attribute_name, value, resource, operator, data_source):
+    if attribute_name == "id" or operator == "equals":
+        query = query_single_main_attribute.substitute(
+            attribute=attribute_name, value=value
+        )
+        query = json.loads(query)
+        resource_list = search_resource_annotation(
+            resource, query, data_source=data_source
+        )
+        if resource_list.get("results"):
+            return resource_list.get("results")
+        else:
+            return []
+    else:
+        query = name_raw_query.substitute(
+            attribute=attribute_name, value=value, datasource=data_source
+        )
+        res_index = resource_elasticsearchindex.get(resource)
+        query = literal_eval(query)
+
+        res = search_index_using_search_after(
+            res_index,
+            query,
+            None,
+            None,
+            None,
+            data_source=data_source,
+        )
+        return res
+
+
+query_single_main_attribute = Template(
+    """{"query_details": {"and_filters": []},"main_attributes": {"and_main_attributes": [{"name": "$attribute", "value": "$value", "operator": "equals"}]}}"""  # noqa
+)
+
+match_raw_query = Template(
+    """
+{"query": {"bool": {"must" : [
+{"bool":{"must":{"match":{"$attribute":"$value"}}}},{"bool":{"must":{"terms":{"data_source.keyvalue": ["$datasource"] }}}}]}}} """  # noqa
+)
+
+# "must":{"wildcard":{"Attribute.keyvalue":"*$key*"}}}},{
+name_raw_query = Template(
+    """
+{"query": {"bool": {"must" : [
+{"bool":{"must":{"wildcard":{"$attribute.keyvalue":"*$value*"}}}},{"bool":{"must":{"terms":{"data_source.keyvalue": ["$datasource"] }}}}]}}} """  # noqa
+)

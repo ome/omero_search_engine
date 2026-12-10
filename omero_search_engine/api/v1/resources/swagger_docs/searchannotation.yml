@@ -27,11 +27,14 @@
 ---
 tags:
  - Build a complex search
+security:
+    - bearerAuth: []  # Option 1: Send the JWT token
+    - {}
 parameters:
   - name: resource_table
     in: path
     type: string
-    enum: ['image', 'project', 'screen', 'well', 'plate']
+    enum: ['image', 'project', 'dataset',  'screen', 'well', 'plate']
     required: true
     default: 'image'
   - name: data
@@ -45,6 +48,11 @@ parameters:
   - name: data_source
     in: query
     type: string
+    required: false
+  - name: user_data
+    description: Filter the search results to only include data owned by the user
+    in: query
+    type: boolean
     required: false
    # required:
    #   - and_filter

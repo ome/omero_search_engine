@@ -18,7 +18,8 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 from . import resources
-from flask import request, jsonify, make_response
+from flask import request, jsonify, make_response, g
+from omero_search_engine.api.v1.resources.utils import is_datasource_public
 
 import json
 from omero_search_engine.api.v1.resources.utils import (
@@ -29,6 +30,8 @@ from omero_search_engine.api.v1.resources.utils import (
     # check_empty_string,
     search_resource_annotation_return_containers_only,
     get_working_data_source,
+    is_authorized,
+    search_using_main_attribute,
 )
 from omero_search_engine.api.v1.resources.resource_analyser import (
     search_value_for_resource,
@@ -38,6 +41,8 @@ from omero_search_engine.api.v1.resources.resource_analyser import (
     get_key_values_return_contents,
     query_cached_bucket_part_value_keys,
     return_containers_images,
+    search_keys_for_resource,
+    search_keys_values_for_resource,
 )
 from omero_search_engine.api.v1.resources.utils import (
     get_resource_annotation_table,
@@ -49,6 +54,8 @@ from omero_search_engine.api.v1.resources.query_handler import (
     simple_search,
     query_validator,
 )
+
+# from ...auth.utils import get_jwt_from_request, isd datasource_public
 
 
 @resources.route("/", methods=["GET"])
@@ -64,7 +71,19 @@ def return_data_resources():
     """
     used to return the available data resources
     """
-    return jsonify(get_data_sources())
+    data_sources = get_data_sources()
+    datasources = {}
+    for ds in data_sources:
+        if not is_datasource_public(ds):
+            public = False
+            if is_authorized(ds):
+                public = False
+            else:
+                continue
+        else:
+            public = True
+        datasources[ds] = {"Public": public}
+    return jsonify(datasources)
 
 
 @resources.route("/<resource_table>/searchannotation_page/", methods=["POST"])
@@ -99,7 +118,7 @@ def search_resource_page(resource_table):
         validation_results = query_validator(query)
         if validation_results == "OK":
             bookmark = data.get("bookmark")
-            raw_elasticsearch_query = data.get("raw_elasticsearch_query")
+            raw_elasticsearch_query = None  # data.get("raw_elasticsearch_query")
             pagination_dict = data.get("pagination")
             return_containers = data.get("return_containers")
             data_source = get_working_data_source(request.args.get("data_source"))
@@ -198,6 +217,20 @@ def search_resource(resource_table):
         return jsonify(build_error_message(validation_results))
 
 
+@resources.route("/<resource_table>/searchkeys/", methods=["GET"])
+def search_keys(resource_table):
+    """
+    file: swagger_docs/search_for_keys.yml
+    """
+    key = request.args.get("key")
+    data_source = get_working_data_source(request.args.get("data_source"))
+    if not key:
+        return jsonify(
+            build_error_message("Error: {error}".format(error="No key is provided "))
+        )
+    return jsonify(search_keys_for_resource(resource_table, key, data_source))
+
+
 @resources.route("/<resource_table>/searchvalues/", methods=["GET"])
 def get_values_using_value(resource_table):
     """
@@ -209,7 +242,7 @@ def get_values_using_value(resource_table):
         return jsonify(
             build_error_message("Error: {error}".format(error="No value is provided "))
         )
-    # check if resource_table is vaild
+    # check if resource_table is valid
     if not (get_resource_annotation_table(resource_table)):
         # If the resource does not exist, it will return a 404 with a message.
         resp_message = "No data for table {table}".format(table=resource_table)
@@ -258,6 +291,40 @@ def get_values_using_value(resource_table):
     return jsonify(
         search_value_for_resource(resource_table, value, data_source, bookmark)
     )
+
+
+@resources.route("/query", methods=["GET"])
+def query():
+    """
+    file: swagger_docs/query.yml
+    """
+    search_term = request.args.get("search_term")
+    if not search_term:
+        return jsonify(build_error_message("No search_term is provided "))
+    resource = request.args.get("resource")
+    data_source = request.args.get("data_source")
+    operator = request.args.get("operator")
+    if not operator:
+        operator = "contains"
+    search_by = request.args.get("search_by")
+    if not search_by:
+        search_by = "all"
+    if not resource:
+        resource = "all"
+    results = {}
+    if search_term.isdigit() and search_by in ["id", "all"]:
+        results["id"] = search_using_main_attribute(
+            "id", search_term, resource, operator, data_source
+        )
+    if search_by in ["name", "all"]:
+        results["name"] = search_using_main_attribute(
+            "name", search_term, resource, operator, data_source
+        )
+    if search_by in ["key_value", "all"]:
+        results["kay_value"] = search_keys_values_for_resource(
+            resource, search_term, data_source, operator
+        )
+    return jsonify(results)
 
 
 @resources.route("/<resource_table>/searchvaluesusingkey/", methods=["GET"])
@@ -513,6 +580,10 @@ def search(resource_table):
     """
     file: swagger_docs/search.yml
     """
+    from omero_search_engine import search_omero_app
+
+    data_source = get_working_data_source(request.args.get("data_source"))
+    search_omero_app.config.get("PAGE_SIZE")
     key = request.args.get("key")
     asynchronize_run = request.args.get("asynchronize_run")
     value = request.args.get("value")
@@ -521,9 +592,7 @@ def search(resource_table):
     case_sensitive = request.args.get("case_sensitive")
     operator = request.args.get("operator")
     bookmark = request.args.get("bookmark")
-    data_source = get_working_data_source(request.args.get("data_source"))
     random_results = request.args.get("random_results")
-    from omero_search_engine import search_omero_app
 
     # get the original page size
     page_size = search_omero_app.config.get("PAGE_SIZE")
@@ -638,6 +707,13 @@ def container_images():
     file: swagger_docs/container_images.yml
     """
     data_source = get_working_data_source(request.args.get("data_source"))
+    if not is_datasource_public(data_source):
+        token = getattr(g, "token", None).get(data_source)
+        if not token or not token["is_valid"] or not token["is_admin"]:
+            return build_error_message(
+                "Data source is private, "
+                "Admin only can access this url, please provide an authorization token"
+            )
     return return_containers_images(data_source)
 
 
@@ -673,6 +749,7 @@ def sub_container_images():
     """
     file: swagger_docs/sub_container_images.yml
     """
+    from omero_search_engine import search_omero_app
     from omero_search_engine.api.v1.resources.resource_analyser import (
         get_containers_no_images,
     )
@@ -684,12 +761,12 @@ def sub_container_images():
         )
     data = request.data
     data_source = get_working_data_source(request.args.get("data_source"))
-
     query = {}
     if data:
         try:
             data = json.loads(data)
-        except Exception:
+        except Exception as e:
+            search_omero_app.logger.info("Error : %s" % str(e))
             return jsonify(
                 build_error_message(
                     "{error}".format(error="No proper query data provided.")
@@ -750,10 +827,19 @@ def get_container_data():
     """
     file: swagger_docs/container_data.yml
     """
+
     supported_file_types = ["csv", "parquet", "json"]
     container_type = request.args.get("container_type")
     container_name = request.args.get("container_name")  #
     data_source = request.args.get("data_source")
+
+    if not is_datasource_public(data_source):
+        token = getattr(g, "token", None).get("data_source")
+        if not token or not token["is_valid"] or not token["is_admin"]:
+            return build_error_message(
+                "Data source is private, "
+                "Admin only can access this url, please provide an authorization token"
+            )
     file_type = request.args.get("file_type")
     if not file_type:
         file_type = "parquet"
@@ -846,3 +932,17 @@ def return_query_results():
         ),
         500,
     )
+
+
+@resources.route("/search_using_resource_id/", methods=["GET"])
+def search_using_resource_id():
+    """
+    file: swagger_docs/search_using_resource_id.yml
+    """
+    id = request.args.get("id")
+    resource = request.args.get("resource")
+    data_source = request.args.get("data_source")
+    if not resource:
+        resource = "all"
+    results = search_using_main_attribute("id", id, resource, "equals, ", data_source)
+    return results

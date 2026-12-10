@@ -28,6 +28,10 @@ from omero_search_engine.api.v1.resources.utils import (
     elasticsearch_query_builder,
     search_resource_annotation,
     get_data_sources,
+    search_using_main_attribute,
+)
+from omero_search_engine.api.v1.resources.resource_analyser import (
+    search_keys_for_resource,
 )
 
 from omero_search_engine.cache_functions.elasticsearch.elasticsearch_templates import (  # noqa
@@ -47,7 +51,7 @@ from omero_search_engine.cache_functions.elasticsearch.transform_data import (
 )
 
 
-from test_data import (
+from unit_tests.test_data import (
     sql,
     valid_and_filters,
     valid_or_filters,
@@ -65,6 +69,8 @@ from test_data import (
     image_owner,
     image_group,
     image_owner_group,
+    images_key_parts,
+    id_test_data,
 )
 
 from omero_search_engine import search_omero_app, create_app
@@ -283,16 +289,39 @@ class BasicTestCase(unittest.TestCase):
                     )
                     self.assertTrue(validator.identical)
 
-    def test_seach_for_any_value(self):
+    def test_search_for_any_value(self):
         for data_source in search_omero_app.config.database_connectors.keys():
             for part in images_value_parts:
                 validator = Validator(data_source, deep_check)
                 validator.set_simple_query("image", None, part, type="buckets")
                 validator.compare_results()
+                print("Checking %s" % part)
                 self.assertEqual(
                     len(validator.postgres_results),
                     validator.searchengine_results.get("total_number_of_buckets"),
                 )
+
+    def test_search_for_any_key(self):
+        for key in images_key_parts:
+            searchengine_results = search_keys_for_resource("image", key, "omero_train")
+
+            self.assertEqual(
+                images_key_parts[key],
+                searchengine_results.get("image").get("total_number_of_all_buckets"),
+            )
+
+    def test_resource_id(self):
+        # {"name":"matlab-project", "resource":"project"}
+        for res_id in id_test_data:
+            expected_results = id_test_data[res_id]
+            results = search_using_main_attribute(
+                "id", res_id, "all", "equals", "omero_train"
+            )
+            self.assertTrue(expected_results["resource"] in results.keys())
+            self.assertEqual(
+                results[expected_results["resource"]]["results"][0]["name"],
+                expected_results["name"],
+            )
 
     def test_available_values_for_key(self):
         for data_source in search_omero_app.config.database_connectors.keys():

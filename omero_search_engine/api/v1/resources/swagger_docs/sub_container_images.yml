@@ -38,6 +38,9 @@ This will return the dataset inside the project with several images in each, whi
 ---
 tags:
   - Available sub-containers inside a container
+security:
+    - bearerAuth: []  # Option 1: Send the JWT token
+    - {}
 parameters:
   - name: data
     in: body
@@ -51,7 +54,12 @@ parameters:
     in: query
     type: string
     required: false
-    description: If a specific data source is provided, results will be retrieved from that source. Otherwise, the default data source will be used. If there is no default data source configured, results will be gathered from all available sources.
+    description: If a specific data source is provided, results will be retrieved from that source. Otherwise, the default data source will be used. If there is no default data source configured, results will be gathered from all available sources
+  - name: user_data
+    description: Filter the search results to only include data owned by the user
+    in: query
+    type: boolean
+    required: false
 responses:
   200:
     description: A JSON containing the search results

@@ -3,11 +3,14 @@ An endpoint to process a simple query (single query), for example, find all the 
 tags:
  - Single query
 
+security:
+    - bearerAuth: []  # Option 1: Send the JWT token
+    - {}
 parameters:
   - name: resource_table
     in: path
     type: string
-    enum: ['image', 'project', 'screen', 'well', 'plate']
+    enum: ['image', 'project', 'dataset', 'screen', 'well', 'plate']
     required: true
   - name: key
     description: the resource attribute
@@ -44,6 +47,11 @@ parameters:
     description: If set to true, it returns only the containers (screens or projects) that include images matching the search criteria
   - name: return_bff
     description: return csv file with BioFile Finder (BFF) format, BFF is a tool for filtering, sorting and grouping tabular data.
+    in: query
+    type: boolean
+    required: false
+  - name: user_data
+    description: Filter the search results to only include data owned by the user
     in: query
     type: boolean
     required: false

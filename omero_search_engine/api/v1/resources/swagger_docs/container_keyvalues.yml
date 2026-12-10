@@ -2,11 +2,14 @@ An endpoint to return the available values for a key in specific container
 ---
 tags:
   - Available values for a key in specific container
+security:
+    - bearerAuth: []  # Option 1: Send the JWT token
+    - {}
 parameters:
   - name: resource_table
     in: path
     type: string
-    enum: ['image', 'project', 'screen', 'well', 'plate']
+    enum: ['image', 'project', 'dataset', 'screen', 'well', 'plate']
     required: true
   - name: container_name
     description: The container name
@@ -25,6 +28,11 @@ parameters:
     description: If a specific data source is provided, results will be retrieved from that source. Otherwise, the default data source will be used. If no default data source is not configured, results will be gathered from all available sources.
   - name: csv
     description: a flag to return a CSV file which is created on the fly instead of JSON
+    in: query
+    type: boolean
+    required: false
+  - name: user_data
+    description: Filter the search results to only include data owned by the user
     in: query
     type: boolean
     required: false

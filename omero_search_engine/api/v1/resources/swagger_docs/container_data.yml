@@ -3,6 +3,10 @@ BFF is a tool for filtering, sorting and grouping tabular data.
 ---
 tags:
   - JSON file or CSV/Parquet file formatted in BFF for a container
+
+security:
+    - bearerAuth: []  # Option 1: Send the JWT token
+    - {}
 parameters:
   - name: container_name
     description: The container name
@@ -24,6 +28,11 @@ parameters:
     in: query
     type: string
     required: true
+  - name: user_data
+    description: Filter the search results to only include data owned by the user
+    in: query
+    type: boolean
+    required: false
 
 responses:
   200:

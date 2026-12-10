@@ -91,11 +91,12 @@ Example of using pagination:
     }
 
 }
-
 ---
 tags:
  - Mixed Complex query
-
+security:
+    - bearerAuth: []  # Option 1: Send the JWT token
+    - {}
 parameters:
   - name: return_columns
     description: return additional columns to help display the results in a table
@@ -117,6 +118,11 @@ parameters:
 
   - name: asynchronize_run
     description: query will be performed in asynchronous mode  when set to true
+    in: query
+    type: boolean
+    required: false
+  - name: user_data
+    description: Filter the search results to only include data owned by the user
     in: query
     type: boolean
     required: false

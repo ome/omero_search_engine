@@ -35,6 +35,10 @@ The following example query can be used to explore this endpoint
 tags:
  - Async Mixed Complex query
 
+security:
+    - bearerAuth: []  # Option 1: Send the JWT token
+    - {}
+
 parameters:
   - name: data
     in: body
@@ -44,6 +48,11 @@ parameters:
     type: string
     required: false
     description: If a specific data source is provided, the results will be retrieved from that source. Otherwise, the default data source will be used. If there is no default data source configured, results will be gathered from all available sources.
+  - name: user_data
+    description: Filter the search results to only include data owned by the user
+    in: query
+    type: boolean
+    required: false
 
 responses:
   200:
