@@ -306,22 +306,25 @@ def query():
     operator = request.args.get("operator")
     if not operator:
         operator = "contains"
+    search_by = request.args.get("search_by")
+    if not search_by:
+        search_by = "all"
     if not resource:
         resource = "all"
-    if search_term.isdigit():
-        results = search_using_main_attribute(
+    results = {}
+    if search_term.isdigit() and search_by in ["id", "all"]:
+        results["id"] = search_using_main_attribute(
             "id", search_term, resource, operator, data_source
         )
-        return jsonify(results)
-
-    else:
-        name_results = search_using_main_attribute(
+    if search_by in ["name", "all"]:
+        results["name"] = search_using_main_attribute(
             "name", search_term, resource, operator, data_source
         )
-        kmpair_results = search_keys_values_for_resource(
+    if search_by in ["key_value", "all"]:
+        results["kay_value"] = search_keys_values_for_resource(
             resource, search_term, data_source, operator
         )
-        return jsonify({"name": name_results, "kay_value_pairs": kmpair_results})
+    return jsonify(results)
 
 
 @resources.route("/<resource_table>/searchvaluesusingkey/", methods=["GET"])

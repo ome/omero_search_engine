@@ -18,6 +18,12 @@ parameters:
     type: string
     enum: ['all', 'image','dataset','project', 'dataset', 'screen', 'well']
     required: false
+  - name: search_by
+    description: search_by, supports search by resource id, name, and key/value pairs, default all
+    in: query
+    type: string
+    enum: [ 'id', 'name', 'key_value', 'all']
+    required: false
   - name: operator
     description: operator, default equals
     in: query
