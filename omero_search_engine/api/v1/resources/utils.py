@@ -2179,5 +2179,5 @@ match_raw_query = Template(
 name_raw_query = Template(
     """
 {"query": {"bool": {"must" : [
-{"bool":{"must":{"wildcard":{"$attribute.keyvalue":"*$value*"}}}},{"bool":{"must":{"terms":{"data_source.keyvalue": ["$datasource"] }}}}]}} """  # noqa
+{"bool":{"must":{"wildcard":{"$attribute.keyvalue":"*$value*"}}}},{"bool":{"must":{"terms":{"data_source.keyvalue": ["$datasource"] }}}}]}}} """  # noqa
 )
